@@ -7,6 +7,19 @@ export const adminGetDashboardCounts = createServerFn({ method: "GET" })
   .middleware([requireAdmin])
   .handler(() => db.getDashboardCounts());
 
+// Diagnostic only — reads env vars directly (never persisted to the DB), so the admin can see
+// where lead notification emails go without needing server/SSH access.
+export const adminGetEmailConfig = createServerFn({ method: "GET" })
+  .middleware([requireAdmin])
+  .handler(() => ({
+    leadNotifyEmail: process.env.LEAD_NOTIFY_EMAIL || null,
+    smtpUser: process.env.SMTP_USER || null,
+    smtpHost: process.env.SMTP_HOST || null,
+    smtpConfigured: Boolean(
+      process.env.SMTP_HOST && process.env.SMTP_PORT && process.env.SMTP_USER && process.env.SMTP_PASSWORD
+    ),
+  }));
+
 // ---------- Site settings ----------
 export const adminGetSiteSettings = createServerFn({ method: "GET" })
   .middleware([requireAdmin])

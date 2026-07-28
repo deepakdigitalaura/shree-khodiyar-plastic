@@ -15,18 +15,24 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/admin/PageHeader";
-import { adminGetDashboardCounts } from "@/lib/admin/actions";
+import { adminGetDashboardCounts, adminGetEmailConfig } from "@/lib/admin/actions";
 
 type Section = { to: string; label: string; desc: string; icon: LucideIcon; count?: number };
 type Group = { label: string; items: Section[] };
 
 export const Route = createFileRoute("/admin/_authed/")({
-  loader: () => adminGetDashboardCounts(),
+  loader: async () => {
+    const [counts, emailConfig] = await Promise.all([
+      adminGetDashboardCounts(),
+      adminGetEmailConfig(),
+    ]);
+    return { counts, emailConfig };
+  },
   component: Dashboard,
 });
 
 function Dashboard() {
-  const counts = Route.useLoaderData();
+  const { counts, emailConfig } = Route.useLoaderData();
 
   const groups: Group[] = [
     {
@@ -64,6 +70,23 @@ function Dashboard() {
   return (
     <div>
       <PageHeader title="Dashboard" description="Manage site content and SEO." />
+      <Card className="mb-6">
+        <CardContent className="p-5 text-sm">
+          <div className="font-medium">Lead notification email</div>
+          {emailConfig.smtpConfigured && emailConfig.leadNotifyEmail ? (
+            <p className="mt-1 text-muted-foreground">
+              New enquiries are emailed to <span className="font-mono">{emailConfig.leadNotifyEmail}</span>,
+              sent from <span className="font-mono">{emailConfig.smtpUser}</span>.
+            </p>
+          ) : (
+            <p className="mt-1 text-destructive">
+              Not fully configured — enquiries are being saved but no notification email is sent.
+              {!emailConfig.smtpConfigured && " Missing SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASSWORD."}
+              {emailConfig.smtpConfigured && !emailConfig.leadNotifyEmail && " Missing LEAD_NOTIFY_EMAIL."}
+            </p>
+          )}
+        </CardContent>
+      </Card>
       <div className="space-y-8">
         {groups.map((group) => (
           <div key={group.label}>

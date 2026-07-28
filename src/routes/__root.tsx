@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { getActiveRedirectForFn, getRootHeadDataFn } from "@/lib/public-actions";
+import { parseHeadFragment } from "@/lib/head-fragment";
 
 function NotFoundComponent() {
   return (
@@ -77,43 +78,52 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     }
   },
   loader: () => getRootHeadDataFn(),
-  head: ({ loaderData }) => ({
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "author", content: "Shree Khodiyar Plastic" },
-      { name: "theme-color", content: "#FDFEFE" },
-      { title: "Shree Khodiyar Plastic — Wholesale Acrylic Sheet Supplier" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { property: "og:type", content: "website" },
-      { property: "og:image", content: "/og-image.jpg" },
-      { name: "twitter:image", content: "/og-image.jpg" },
-      ...(loaderData?.seoDefaults.googleSiteVerification
-        ? [{ name: "google-site-verification", content: loaderData.seoDefaults.googleSiteVerification }]
-        : []),
-      ...(loaderData?.seoDefaults.bingSiteVerification
-        ? [{ name: "msvalidate.01", content: loaderData.seoDefaults.bingSiteVerification }]
-        : []),
-    ],
-    links: [
-      { rel: "stylesheet", href: appCss },
-      { rel: "icon", type: "image/png", href: "/favicon.png" },
-      { rel: "icon", type: "image/png", sizes: "16x16", href: "/favicon-16.png" },
-      { rel: "icon", type: "image/png", sizes: "32x32", href: "/favicon-32.png" },
-      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
-      { rel: "icon", type: "image/png", sizes: "512x512", href: "/icon-512.png" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap",
-      },
-    ],
-    scripts: [
-      ...(loaderData?.headStartTags ?? []),
-      ...(loaderData?.headEndTags ?? []),
-    ].map((children) => ({ children })),
-  }),
+  head: ({ loaderData }) => {
+    const quickSnippetHead = loaderData?.seoDefaults.headCode
+      ? parseHeadFragment(loaderData.seoDefaults.headCode)
+      : { meta: [], links: [], scripts: [] };
+    return {
+      meta: [
+        { charSet: "utf-8" },
+        { name: "viewport", content: "width=device-width, initial-scale=1" },
+        { name: "author", content: "Shree Khodiyar Plastic" },
+        { name: "theme-color", content: "#FDFEFE" },
+        { title: "Shree Khodiyar Plastic — Wholesale Acrylic Sheet Supplier" },
+        { name: "twitter:card", content: "summary_large_image" },
+        { property: "og:type", content: "website" },
+        { property: "og:image", content: "/og-image.jpg" },
+        { name: "twitter:image", content: "/og-image.jpg" },
+        ...(loaderData?.seoDefaults.googleSiteVerification
+          ? [{ name: "google-site-verification", content: loaderData.seoDefaults.googleSiteVerification }]
+          : []),
+        ...(loaderData?.seoDefaults.bingSiteVerification
+          ? [{ name: "msvalidate.01", content: loaderData.seoDefaults.bingSiteVerification }]
+          : []),
+        ...quickSnippetHead.meta,
+      ],
+      links: [
+        { rel: "stylesheet", href: appCss },
+        { rel: "icon", type: "image/png", href: "/favicon.png" },
+        { rel: "icon", type: "image/png", sizes: "16x16", href: "/favicon-16.png" },
+        { rel: "icon", type: "image/png", sizes: "32x32", href: "/favicon-32.png" },
+        { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
+        { rel: "icon", type: "image/png", sizes: "512x512", href: "/icon-512.png" },
+        { rel: "preconnect", href: "https://fonts.googleapis.com" },
+        { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+        {
+          rel: "stylesheet",
+          href: "https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap",
+        },
+        ...quickSnippetHead.links,
+      ],
+      scripts: [
+        ...[...(loaderData?.headStartTags ?? []), ...(loaderData?.headEndTags ?? [])].map((children) => ({
+          children,
+        })),
+        ...quickSnippetHead.scripts,
+      ],
+    };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
@@ -121,12 +131,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
+  const loaderData = Route.useLoaderData();
+  const bodyCode = loaderData?.seoDefaults.bodyCode;
   return (
     <html lang="en">
       <head>
         <HeadContent />
       </head>
       <body>
+        {bodyCode ? <div dangerouslySetInnerHTML={{ __html: bodyCode }} /> : null}
         {children}
         <Scripts />
       </body>

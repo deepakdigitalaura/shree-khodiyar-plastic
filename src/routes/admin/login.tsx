@@ -44,8 +44,8 @@ function LoginPage() {
   }
 
   return (
-    <div className="mesh-bg grain flex min-h-screen items-center justify-center bg-sidebar px-4">
-      <div className="glass w-full max-w-sm p-8">
+    <div className="mesh-bg grain flex min-h-screen items-center justify-center px-4">
+      <div className="w-full max-w-sm rounded-xl border bg-card p-8 shadow-sm">
         <img
           src="/cropped-SKP-1-1536x394-1-1-1-1024x263.png"
           alt="Shree Khodiyar Plastic"

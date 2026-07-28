@@ -17,7 +17,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+} from "@/components/ui/form";
 import {
   Dialog,
   DialogContent,
@@ -27,8 +35,14 @@ import {
 } from "@/components/ui/dialog";
 import { CrudTable } from "@/components/admin/CrudTable";
 import { PageHeader } from "@/components/admin/PageHeader";
-import { adminGetAllHeadTags, adminUpsertHeadTag, adminDeleteHeadTag } from "@/lib/admin/actions";
-import type { HeadTag } from "@/lib/db/queries";
+import {
+  adminGetAllHeadTags,
+  adminUpsertHeadTag,
+  adminDeleteHeadTag,
+  adminGetSeoDefaults,
+  adminUpdateSeoDefaults,
+} from "@/lib/admin/actions";
+import type { HeadTag, SeoDefaults } from "@/lib/db/queries";
 
 const schema = z.object({
   name: z.string().min(1),
@@ -37,13 +51,101 @@ const schema = z.object({
   isActive: z.boolean(),
 });
 
+const seoDefaultsSchema = z.object({
+  titleSuffix: z.string(),
+  defaultDescription: z.string(),
+  defaultOgImage: z.string(),
+  twitterHandle: z.string(),
+  defaultRobots: z.string().min(1),
+  googleSiteVerification: z.string(),
+  bingSiteVerification: z.string(),
+  headCode: z.string(),
+  bodyCode: z.string(),
+});
+
 export const Route = createFileRoute("/admin/_authed/head-tags")({
-  loader: () => adminGetAllHeadTags(),
+  loader: async () => {
+    const [tags, seoDefaults] = await Promise.all([adminGetAllHeadTags(), adminGetSeoDefaults()]);
+    return { tags, seoDefaults };
+  },
   component: HeadTagsPage,
 });
 
+function QuickSnippetsCard({ seoDefaults }: { seoDefaults: SeoDefaults }) {
+  const router = useRouter();
+  const form = useForm<z.infer<typeof seoDefaultsSchema>>({
+    resolver: zodResolver(seoDefaultsSchema),
+    defaultValues: seoDefaults,
+  });
+
+  async function onSubmit(values: z.infer<typeof seoDefaultsSchema>) {
+    await adminUpdateSeoDefaults({ data: values });
+    toast.success("Quick snippets saved");
+    router.invalidate();
+  }
+
+  return (
+    <Card className="mb-6">
+      <CardHeader className="flex-row items-center gap-3 space-y-0">
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
+          <Code2 className="h-4.5 w-4.5" />
+        </div>
+        <div>
+          <CardTitle className="text-base">Quick Snippets</CardTitle>
+          <CardDescription>
+            Paste raw HTML from analytics/tag-manager providers (e.g. Google Tag Manager, gtag.js)
+            — no need to split it up. Recognized tags (&lt;script&gt;, &lt;meta&gt;, &lt;link&gt;)
+            in the head box render as real elements; everything else is ignored.
+          </CardDescription>
+        </div>
+      </CardHeader>
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)}>
+          <CardContent className="space-y-4">
+            <FormField
+              control={form.control}
+              name="headCode"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Head code</FormLabel>
+                  <FormControl>
+                    <Textarea rows={8} className="font-mono text-xs" {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    Injected as high in &lt;head&gt; as possible — ideal for analytics and
+                    tag-manager install snippets.
+                  </FormDescription>
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="bodyCode"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Body code</FormLabel>
+                  <FormControl>
+                    <Textarea rows={5} className="font-mono text-xs" {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    Injected right after the opening &lt;body&gt; tag, verbatim — ideal for
+                    noscript tracking fallbacks (e.g. GTM's noscript/iframe snippet).
+                  </FormDescription>
+                </FormItem>
+              )}
+            />
+            <Button type="submit" disabled={form.formState.isSubmitting}>
+              Save
+            </Button>
+          </CardContent>
+        </form>
+      </Form>
+    </Card>
+  );
+}
+
 function HeadTagsPage() {
-  const tags = Route.useLoaderData();
+  const { tags, seoDefaults } = Route.useLoaderData();
   const router = useRouter();
   const [editing, setEditing] = useState<HeadTag | null | undefined>(undefined);
 
@@ -84,6 +186,7 @@ function HeadTagsPage() {
         action={<Button onClick={() => openDialog(null)}>Add tag</Button>}
       />
       <div className="max-w-6xl">
+        <QuickSnippetsCard seoDefaults={seoDefaults} />
         <CrudTable
           items={tags}
           getId={(t) => t.id}

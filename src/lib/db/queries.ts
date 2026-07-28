@@ -158,9 +158,73 @@ export type SeoDefaults = {
   defaultRobots: string;
   googleSiteVerification: string;
   bingSiteVerification: string;
+  headCode: string;
+  bodyCode: string;
 };
 
+// One-time, self-healing migration for the head_code/body_code columns added for the Quick
+// Snippets admin feature — needed because this DB's credentials are a Vercel "Encrypted" env
+// var, which (by Vercel's design) can never be read back outside the running server, so a
+// one-off `node scripts/...` migration can't be run against production from the outside.
+let quickSnippetColumnsEnsured = false;
+async function ensureQuickSnippetColumns() {
+  if (quickSnippetColumnsEnsured) return;
+  const pool = getPool();
+  const [columns] = await pool.query<RowDataPacket[]>(
+    "SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'seo_defaults'"
+  );
+  const existing = new Set(columns.map((c) => c.COLUMN_NAME as string));
+  if (!existing.has("head_code")) {
+    await pool.query("ALTER TABLE seo_defaults ADD COLUMN head_code TEXT");
+  }
+  if (!existing.has("body_code")) {
+    await pool.query("ALTER TABLE seo_defaults ADD COLUMN body_code TEXT");
+  }
+  quickSnippetColumnsEnsured = true;
+}
+
+// One-time, self-healing production fixes — same rationale as ensureQuickSnippetColumns:
+// this DB's credentials can't be read back outside the running server, so fixes have to be
+// applied from inside the app itself rather than via an external script.
+const BROKEN_TITLE_SUFFIX = "Shree Khodiyar Plastics | Acrylic Sheets Manufacturer Ahmedabad";
+const FIXED_TITLE_SUFFIX = " | Shree Khodiyar Plastics | Acrylic Sheets Manufacturer Ahmedabad";
+
+const GTM_HEAD_CODE = `<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-WL4RQRBF');</script>
+<!-- End Google Tag Manager -->`;
+
+const GTM_BODY_CODE = `<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-WL4RQRBF"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->`;
+
+let productionFixesApplied = false;
+async function applyOneTimeProductionFixes() {
+  if (productionFixesApplied) return;
+  await ensureQuickSnippetColumns();
+  const pool = getPool();
+  // An SEO admin edit set title_suffix to a full title string with no leading separator,
+  // so every page's <title> rendered as "{pageTitle}{titleSuffix}" run together with no space.
+  await pool.query("UPDATE seo_defaults SET title_suffix = ? WHERE id = 1 AND title_suffix = ?", [
+    FIXED_TITLE_SUFFIX,
+    BROKEN_TITLE_SUFFIX,
+  ]);
+  // Seed the GTM install snippets, but only if nobody has set head/body code yet (don't
+  // clobber anything entered through the admin UI in the meantime).
+  await pool.query(
+    "UPDATE seo_defaults SET head_code = ?, body_code = ? WHERE id = 1 AND (head_code IS NULL OR head_code = '') AND (body_code IS NULL OR body_code = '')",
+    [GTM_HEAD_CODE, GTM_BODY_CODE]
+  );
+  productionFixesApplied = true;
+}
+
 export async function getSeoDefaults(): Promise<SeoDefaults> {
+  await ensureQuickSnippetColumns();
+  await applyOneTimeProductionFixes();
   const [rows] = await getPool().query<RowDataPacket[]>(
     "SELECT * FROM seo_defaults WHERE id = 1"
   );
@@ -173,13 +237,17 @@ export async function getSeoDefaults(): Promise<SeoDefaults> {
     defaultRobots: r.default_robots ?? "index, follow",
     googleSiteVerification: r.google_site_verification ?? "",
     bingSiteVerification: r.bing_site_verification ?? "",
+    headCode: r.head_code ?? "",
+    bodyCode: r.body_code ?? "",
   };
 }
 
 export async function updateSeoDefaults(s: SeoDefaults) {
+  await ensureQuickSnippetColumns();
   await getPool().query(
     `UPDATE seo_defaults SET title_suffix=?, default_description=?, default_og_image=?,
-      twitter_handle=?, default_robots=?, google_site_verification=?, bing_site_verification=? WHERE id=1`,
+      twitter_handle=?, default_robots=?, google_site_verification=?, bing_site_verification=?,
+      head_code=?, body_code=? WHERE id=1`,
     [
       s.titleSuffix,
       s.defaultDescription,
@@ -188,6 +256,8 @@ export async function updateSeoDefaults(s: SeoDefaults) {
       s.defaultRobots,
       s.googleSiteVerification,
       s.bingSiteVerification,
+      s.headCode,
+      s.bodyCode,
     ]
   );
 }

@@ -27,6 +27,8 @@ const schema = z.object({
   defaultRobots: z.string().min(1),
   googleSiteVerification: z.string(),
   bingSiteVerification: z.string(),
+  headCode: z.string(),
+  bodyCode: z.string(),
 });
 
 export const Route = createFileRoute("/admin/_authed/seo")({

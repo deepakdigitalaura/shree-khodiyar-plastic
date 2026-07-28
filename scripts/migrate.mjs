@@ -77,7 +77,9 @@ CREATE TABLE IF NOT EXISTS seo_defaults (
   twitter_handle VARCHAR(100),
   default_robots VARCHAR(100) NOT NULL DEFAULT 'index, follow',
   google_site_verification VARCHAR(255),
-  bing_site_verification VARCHAR(255)
+  bing_site_verification VARCHAR(255),
+  head_code TEXT,
+  body_code TEXT
 );
 
 CREATE TABLE IF NOT EXISTS pages (

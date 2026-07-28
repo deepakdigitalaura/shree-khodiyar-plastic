@@ -26,7 +26,14 @@ import {
 import type { SitemapEntry } from "@/lib/db/queries";
 
 const schema = z.object({
-  path: z.string().min(1).startsWith("/"),
+  path: z
+    .string()
+    .min(1)
+    .startsWith("/", "Enter a site path like /about — not a full URL")
+    .refine(
+      (p) => !["/sitemap.xml", "/robots.txt"].includes(p.toLowerCase()),
+      "That's the sitemap/robots file itself, not a page. Enter a page path like / or /wholesale."
+    ),
   changefreq: z.string().min(1),
   priority: z.coerce.number().min(0).max(1),
   isIncluded: z.boolean(),
