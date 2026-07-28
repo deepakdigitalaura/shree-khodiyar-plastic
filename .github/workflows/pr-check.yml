@@ -1,0 +1,34 @@
+name: PR check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Build first: the TanStack Router plugin regenerates src/routeTree.gen.ts as a
+      # build side effect. The copy committed in git goes stale whenever routes change
+      # (this machine's local dev server can't regenerate it - see repo notes), so
+      # typechecking against a fresh copy avoids false failures unrelated to the PR's diff.
+      - name: Build
+        run: bun --bun run build
+
+      - name: Typecheck
+        run: bunx tsc --noEmit
+
+      - name: Lint
+        run: bun run lint

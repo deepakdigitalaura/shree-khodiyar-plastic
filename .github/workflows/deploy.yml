@@ -1,15 +1,19 @@
-name: Build and publish deploy branch
+name: Build and deploy to Hostinger
 
 on:
   push:
     branches: [main]
   workflow_dispatch: {}
 
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-publish:
+  deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,16 +28,60 @@ jobs:
       - name: Build
         run: bun --bun run build
 
-      - name: Publish build output to deploy branch
-        working-directory: .output
-        run: |
-          set -e
-          git init -q
-          git checkout -q -b deploy
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Deploy: ${GITHUB_SHA}"
-          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" deploy:deploy
+      - name: Configure SSH
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          SSH_HOST: ${{ secrets.HOSTINGER_HOST }}
+          SSH_PORT: ${{ secrets.HOSTINGER_PORT }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Back up current release on the server
+        env:
+          SSH_HOST: ${{ secrets.HOSTINGER_HOST }}
+          SSH_PORT: ${{ secrets.HOSTINGER_PORT }}
+          SSH_USER: ${{ secrets.HOSTINGER_USER }}
+          APP_DIR: ${{ secrets.HOSTINGER_APP_DIR }}
+        # $APP_DIR is spliced in from the local (runner) env before the string is sent to
+        # ssh; everything else is single-quoted so it evaluates on the remote host instead.
+        # `if [ -d ]; then ...; fi` (not `[ -d ] && ...`) so a missing dir under set -e
+        # doesn't abort the script on a server with no prior release yet.
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" '
+            set -euo pipefail
+            cd "'"$APP_DIR"'"
+            stamp=$(date +%Y%m%d-%H%M%S)
+            if [ -d server ]; then cp -r server "server.bak-$stamp"; fi
+            if [ -d public ]; then cp -r public "public.bak-$stamp"; fi
+            # keep only the 5 most recent backups of each so disk does not grow unbounded
+            ls -1dt server.bak-* 2>/dev/null | tail -n +6 | xargs -r rm -rf || true
+            ls -1dt public.bak-* 2>/dev/null | tail -n +6 | xargs -r rm -rf || true
+          '
+
+      - name: Deploy build output
+        env:
+          SSH_HOST: ${{ secrets.HOSTINGER_HOST }}
+          SSH_PORT: ${{ secrets.HOSTINGER_PORT }}
+          SSH_USER: ${{ secrets.HOSTINGER_USER }}
+          APP_DIR: ${{ secrets.HOSTINGER_APP_DIR }}
+        run: |
+          set -euo pipefail
+          RSYNC_SSH="ssh -i ~/.ssh/deploy_key -p $SSH_PORT"
+          rsync -az --delete -e "$RSYNC_SSH" .output/server/ "$SSH_USER@$SSH_HOST:$APP_DIR/server/"
+          rsync -az --delete -e "$RSYNC_SSH" .output/public/ "$SSH_USER@$SSH_HOST:$APP_DIR/public/"
+          rsync -az -e "$RSYNC_SSH" .output/nitro.json "$SSH_USER@$SSH_HOST:$APP_DIR/nitro.json"
+
+      - name: Restart app (Passenger lazy restart)
+        env:
+          SSH_HOST: ${{ secrets.HOSTINGER_HOST }}
+          SSH_PORT: ${{ secrets.HOSTINGER_PORT }}
+          SSH_USER: ${{ secrets.HOSTINGER_USER }}
+          APP_DIR: ${{ secrets.HOSTINGER_APP_DIR }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "mkdir -p $APP_DIR/tmp && touch $APP_DIR/tmp/restart.txt"
