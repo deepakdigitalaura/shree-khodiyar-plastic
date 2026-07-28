@@ -52,8 +52,6 @@ jobs:
         # doesn't abort the script on a server with no prior release yet.
         run: |
           set -euo pipefail
-          echo "DEBUG APP_DIR length: ${#APP_DIR}"
-          echo "DEBUG SSH_HOST length: ${#SSH_HOST}, SSH_PORT length: ${#SSH_PORT}, SSH_USER length: ${#SSH_USER}"
           ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" '
             set -euo pipefail
             cd "'"$APP_DIR"'"
