@@ -1,13 +1,15 @@
 import { useRef } from "react";
 import { motion } from "framer-motion";
-import { BadgeCheck, Quote, ArrowLeft, ArrowRight } from "lucide-react";
+import { BadgeCheck, Quote, ArrowLeft, ArrowRight, Star } from "lucide-react";
 import useEmblaCarousel from "embla-carousel-react";
 import Autoplay from "embla-carousel-autoplay";
 import { fadeRise, staggerParent, viewportOnce } from "@/lib/motion";
 import type { Testimonial } from "@/lib/db/queries";
 
 export function SocialProof({ testimonials }: { testimonials: Testimonial[] }) {
-  const autoplay = useRef(Autoplay({ delay: 4000, stopOnInteraction: false, stopOnMouseEnter: true }));
+  const autoplay = useRef(
+    Autoplay({ delay: 4000, stopOnInteraction: false, stopOnMouseEnter: true }),
+  );
   const [carouselRef, api] = useEmblaCarousel({ loop: true, align: "start" }, [autoplay.current]);
 
   return (
@@ -54,6 +56,18 @@ export function SocialProof({ testimonials }: { testimonials: Testimonial[] }) {
                 >
                   <blockquote className="glass glass-hover flex h-full flex-col p-6">
                     <Quote className="h-6 w-6 text-primary" />
+                    {typeof q.rating === "number" && (
+                      <div className="mt-3 flex gap-0.5" aria-label={`${q.rating} out of 5 stars`}>
+                        {Array.from({ length: 5 }).map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`h-4 w-4 ${
+                              i < q.rating! ? "fill-primary text-primary" : "text-border"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
                     <p className="mt-4 flex-1 text-base leading-relaxed text-foreground/90">
                       "{q.quote}"
                     </p>

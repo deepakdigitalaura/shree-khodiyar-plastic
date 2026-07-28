@@ -10,6 +10,7 @@ import { DeliverySection } from "@/components/site/DeliverySection";
 import { VideoSection } from "@/components/site/VideoSection";
 import { SocialProof } from "@/components/site/SocialProof";
 import { FAQ } from "@/components/site/FAQ";
+import { FAQPageJsonLd } from "@/components/site/FAQPageJsonLd";
 import { LeadForm } from "@/components/site/LeadForm";
 import { fadeRise, staggerParent, viewportOnce } from "@/lib/motion";
 import { getPageMetaFn, getSiteDataFn } from "@/lib/public-actions";
@@ -18,10 +19,7 @@ import edgeImg from "@/assets/edge-closeup.jpg";
 
 export const Route = createFileRoute("/")({
   loader: async () => {
-    const [pageMeta, siteData] = await Promise.all([
-      getPageMetaFn({ data: "/" }),
-      getSiteDataFn(),
-    ]);
+    const [pageMeta, siteData] = await Promise.all([getPageMetaFn({ data: "/" }), getSiteDataFn()]);
     return { ...pageMeta, siteData };
   },
   head: ({ loaderData }) => ({
@@ -199,6 +197,7 @@ function HomePage() {
       <VideoSection />
       <SocialProof testimonials={siteData.testimonials} />
       <FAQ />
+      <FAQPageJsonLd />
       <LeadForm
         ctaLabel="Get Wholesale Price List"
         eyebrow="Enquire now"

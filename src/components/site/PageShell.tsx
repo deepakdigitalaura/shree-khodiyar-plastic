@@ -9,7 +9,7 @@ import type { SiteData } from "./site-data";
 export function PageShell({ data, children }: { data: SiteData; children: ReactNode }) {
   return (
     <div className="relative min-h-screen bg-background text-foreground">
-      <LocalBusinessJsonLd settings={data.settings} />
+      <LocalBusinessJsonLd settings={data.settings} testimonials={data.testimonials} />
       <Header data={data} />
       <main>{children}</main>
       <Footer data={data} />
